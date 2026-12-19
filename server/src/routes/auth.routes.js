@@ -23,7 +23,9 @@ const router = Router();
 // Each route reads left to right: [checks...] → controller.
 router.post('/register', validate(registerSchema), authController.register);
 router.post('/login', loginLimiter, validate(loginSchema), authController.login);
-router.post('/logout', auth, authController.logout);
+// No `auth` here on purpose: logging out must work even with an expired or
+// invalid token, otherwise the user can't clear a broken cookie.
+router.post('/logout', authController.logout);
 router.get('/me', auth, authController.me);
 
 export default router;

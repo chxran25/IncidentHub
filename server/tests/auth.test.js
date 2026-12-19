@@ -92,4 +92,9 @@ describe('GET /api/auth/me and logout', () => {
     const res = await api().post('/api/auth/logout').set('Cookie', cookie).expect(204);
     expect(res.headers['set-cookie'][0]).toMatch(/^token=;/);
   });
+
+  it('still logs out (and clears the cookie) when the token is invalid', async () => {
+    const res = await api().post('/api/auth/logout').set('Cookie', 'token=garbage').expect(204);
+    expect(res.headers['set-cookie'][0]).toMatch(/^token=;/);
+  });
 });
