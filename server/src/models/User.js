@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { toJSONOptions } from '../utils/toJSON.js';
 
 export const ROLES = ['viewer', 'responder', 'admin'];
 
@@ -38,9 +39,7 @@ userSchema.methods.comparePassword = function (candidate) {
 // Shape of a user in every JSON response: `id` instead of `_id`, no hash, no __v.
 userSchema.set('toJSON', {
   transform(doc, ret) {
-    ret.id = ret._id.toString();
-    delete ret._id;
-    delete ret.__v;
+    toJSONOptions.transform(doc, ret);
     delete ret.password;
     return ret;
   },
