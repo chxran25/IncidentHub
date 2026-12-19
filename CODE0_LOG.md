@@ -30,3 +30,23 @@ A running log of real tasks done with the Code0 (CodeZero) VS Code extension. Ea
   - Read the diff. The race test is clever: it hooks `Incident.findById` with `vi.spyOn` to land a competing edit *between* the read and the write, deterministically. The trade-off is that it depends on the service reading with `findById` first.
   - **Corrected one thing:** Code0's comment claimed the write applies "only if nobody saved the incident since we read it". Status changes and notes don't increment `__v`, so the guard only detects *other edits*. That's safe, because those writes touch different fields and `$push` is atomic, but the comment overstated it, so I rewrote it.
 - **Outcome:** Commit `f31d154`. Two real bugs fixed and covered by tests.
+
+### 3. Understanding the login flow end to end, 2026-12-20
+- **Goal:** Make sure I can explain authentication from the form to the database and back (a likely interview question), and check that the code does what I think it does.
+- **What I asked Code0:** "Explain how login works in this project, from the login form in the React client to the cookie, to how later API requests are authenticated."
+- **What it produced:** In 18 seconds and 3 tool calls (about $0.07), it read the client (`AuthPage`, `AuthContext`, `api/client.js`, `ProtectedRoute`) and the server (routes, `auth.service`, `auth.controller`, `middleware/auth`). It gave a 7-step walkthrough:
+  - the form, then `apiFetch` through the Vite proxy;
+  - the rate limiter, then Zod, then bcrypt with a dummy-hash timing guard;
+  - the JWT `{ sub }` in an `httpOnly` / `SameSite=Lax` cookie whose `maxAge` matches the token's `exp`;
+  - the user cached under `['me']`;
+  - the per-request `auth` middleware, which reloads the user from the DB;
+  - refresh, expiry and logout handling;
+  - and a "things to know" list: no refresh token, no server-side revocation, SameSite as the only CSRF defence.
+- **What I verified / changed myself** (with Claude Code helping cross-check):
+  - Checked each step against the code. Everything was accurate, including easy-to-miss details:
+    - why `fetch` sends the cookie without a `credentials` option (same origin via the proxy);
+    - why a page refresh shows a spinner instead of bouncing to `/login`;
+    - why the cookie is cleared with the same options it was set with.
+  - Its limitations list matches the README's known limitations.
+  - **Found a real bug from its explanation.** It mentioned, without flagging it, that "logout goes through the `auth` middleware". That means an expired or invalid token makes logout return 401, the cookie is never cleared, and the Log out button silently does nothing. I removed `auth` from the logout route and added a test (`still logs out (and clears the cookie) when the token is invalid`). 45/45 tests pass.
+- **Outcome:** Commit `e959c7d`, the logout fix. The explanation itself became my interview prep for "how does authentication work?".
