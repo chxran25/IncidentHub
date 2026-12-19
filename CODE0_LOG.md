@@ -24,7 +24,7 @@ A running log of real tasks done with the Code0 (CodeZero) VS Code extension. Ea
   - `updateIncident` rewritten from read, then `save()`, to a single `findOneAndUpdate({ _id, __v })` with `$inc: { __v: 1 }` and `runValidators: true`. It returns **404** if the incident was deleted meanwhile and **409** if someone else edited it.
   - 5 new tests: a forced edit race (409, and the first edit survives), deleted-mid-update (404), sequential edits still working, paging 7 equal-severity incidents 2 at a time with no repeats or gaps (all 4 sort options), and tie order by `_id` in both directions.
   - It respected the constraint and left the Zod schemas alone.
-- **What I verified / changed myself:**
+- **What I verified / changed myself** (with Claude Code helping run the checks):
   - Ran the full suite: **44/44 pass** (39 existing + 5 new).
   - Checked the tests actually catch the bugs: put the *previous* `incident.service.js` back temporarily and re-ran. Exactly the 4 bug tests failed and the other 16 passed; with Code0's version all passed. (My first attempt at this check wrongly failed 17 tests, because PowerShell re-encoded the file's `→` characters when writing it; redoing it with a byte-exact copy fixed that.)
   - Read the diff. The race test is clever: it hooks `Incident.findById` with `vi.spyOn` to land a competing edit *between* the read and the write, deterministically. The trade-off is that it depends on the service reading with `findById` first.
