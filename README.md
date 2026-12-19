@@ -15,7 +15,7 @@ IncidentHub is a MERN application that solves this with:
 - a **dashboard** with open incidents by severity, MTTR and the most affected services,
 - **role-based access** (viewer, responder, admin).
 
-## 2. Features
+## 2. Features and functionality
 
 - **Authentication**: register / log in / log out; JWT stored in an `httpOnly` cookie; session survives a page refresh; login rate-limited (10 attempts / 15 min / IP).
 - **Roles**: `viewer` (read only) < `responder` (report and work incidents) < `admin` (manage services, delete incidents). Enforced on the API; the UI hides actions you can't take.
@@ -45,7 +45,7 @@ IncidentHub is a MERN application that solves this with:
 | Styling | Tailwind CSS 4 | Consistent styling without separate CSS files |
 | Tests | Vitest + Supertest + mongodb-memory-server | Real HTTP requests against a real, throwaway MongoDB |
 
-## 4. Architecture overview
+## 4. Application architecture
 
 ```
 ┌────────────────────┐   HTTP/JSON    ┌──────────────────────────────────────────┐     ┌──────────────┐
@@ -95,7 +95,7 @@ IncidentHub is a MERN application that solves this with:
 | GET | `/api/stats/summary` | logged in | Dashboard numbers |
 | GET | `/api/users/assignable` | logged in | Responders and admins, for the assignee picker |
 
-## 5. Setup instructions
+## 5. Setup and installation instructions
 
 **Prerequisites:** Node.js 22+ and a MongoDB database (a free [MongoDB Atlas](https://www.mongodb.com/atlas) M0 cluster works).
 
@@ -136,7 +136,7 @@ Demo accounts (password for all: `demo-password-123`):
 
 > Free Atlas clusters pause after a long period of inactivity. If the API can't connect, resume the cluster in the Atlas UI and check that your IP is on the Network Access list.
 
-## 6. How to run the project
+## 6. Instructions to run the application
 
 Two terminals:
 
@@ -175,7 +175,7 @@ Covered: registration/login/logout/me (including duplicate email, role injection
 | **Dashboard**: open incidents, MTTR, breakdowns ![Dashboard](docs/screenshots/dashboard.jpg) | **Incident detail**: only legal next steps are offered; timeline of every action ![Incident detail](docs/screenshots/incident-detail.jpg) |
 | **Incident list**: filters, severity sort, pagination ![Incident list](docs/screenshots/incidents-list.jpg) | **Services**: deleting a service with open incidents is refused (409) ![Services](docs/screenshots/services-409.jpg) |
 
-## 8. My experience using Code0
+## 8. AI development experience: how I used Code0
 
 I used Code0 (CodeZero) in VS Code, connected to my existing Claude Code CLI, in **Normal mode**, so every edit was shown as a diff and needed my approval. I used it for three kinds of work on the finished codebase: **reviewing**, **fixing with tests**, and **explaining**. The full log with prompts is in [CODE0_LOG.md](CODE0_LOG.md).
 
@@ -192,7 +192,7 @@ I used Code0 (CodeZero) in VS Code, connected to my existing Claude Code CLI, in
 
 **Takeaway:** Code0 is strongest as a fast second reviewer and test writer. I treat its output like a pull request from a teammate: useful, often right, and always verified against the code and the test suite before it goes in. I also used Claude Code during the project, both for building and for cross-checking Code0's findings, and the log says where.
 
-## 9. Tasks completed using Code0
+## 9. Specific tasks where I used Code0
 
 | # | Task | How Code0 helped | What I verified / changed | Outcome |
 |---|---|---|---|---|
