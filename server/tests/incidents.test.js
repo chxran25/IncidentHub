@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, loginAs, createService } from './helpers.js';
+import { Incident } from '../src/models/Incident.js';
+import { updateIncident } from '../src/services/incident.service.js';
 
 let responder, viewer, admin, service;
 
@@ -100,6 +102,55 @@ describe('editing, notes and deleting', () => {
     expect(res.body.incident.timeline.at(-1).message).toBe('severity: SEV2 → SEV1');
   });
 
+  it('returns 409 and keeps the other edit when the incident changed since it was read', async () => {
+    const { id } = (await createIncident()).body.incident;
+
+    // Interleave deterministically: after the service has read the incident,
+    // a competing edit lands before the service writes.
+    const realFindById = Incident.findById.bind(Incident);
+    const spy = vi.spyOn(Incident, 'findById').mockImplementationOnce((...args) =>
+      realFindById(...args).then(async (doc) => {
+        await updateIncident(id, { severity: 'SEV1' }, responder.user);
+        return doc;
+      }),
+    );
+
+    await expect(updateIncident(id, { title: 'Late edit' }, responder.user)).rejects.toMatchObject({
+      status: 409,
+    });
+    spy.mockRestore();
+
+    const stored = await Incident.findById(id);
+    expect(stored.severity).toBe('SEV1'); // the first edit survived
+    expect(stored.title).toBe('Checkout failing'); // the stale edit was not applied
+    expect(stored.timeline.filter((e) => e.type === 'update')).toHaveLength(1);
+  });
+
+  it('returns 404 when the incident is deleted before the update is written', async () => {
+    const { id } = (await createIncident()).body.incident;
+    const realFindById = Incident.findById.bind(Incident);
+    const spy = vi.spyOn(Incident, 'findById').mockImplementationOnce((...args) =>
+      realFindById(...args).then(async (doc) => {
+        await Incident.deleteOne({ _id: id });
+        return doc;
+      }),
+    );
+    await expect(updateIncident(id, { title: 'x' }, responder.user)).rejects.toMatchObject({ status: 404 });
+    spy.mockRestore();
+  });
+
+  it('still applies sequential edits, each logged once', async () => {
+    const { id } = (await createIncident()).body.incident;
+    await api().patch(`/api/incidents/${id}`).set('Cookie', responder.cookie).send({ title: 'A' }).expect(200);
+    const res = await api()
+      .patch(`/api/incidents/${id}`)
+      .set('Cookie', responder.cookie)
+      .send({ title: 'B', severity: 'SEV1' })
+      .expect(200);
+    expect(res.body.incident.title).toBe('B');
+    expect(res.body.incident.timeline.filter((e) => e.type === 'update')).toHaveLength(2);
+  });
+
   it('adds a note', async () => {
     const { id } = (await createIncident()).body.incident;
     const res = await api()
@@ -136,6 +187,33 @@ describe('listing', () => {
     expect(res.body).toMatchObject({ total: 2, page: 2, limit: 1, totalPages: 2 });
     expect(res.body.items).toHaveLength(1);
     expect(res.body.items[0].timeline).toBeUndefined();
+  });
+
+  it('pages stably when many incidents share the same sort key', async () => {
+    for (let i = 0; i < 7; i++) await createIncident({ severity: 'SEV2', title: `inc ${i}` });
+
+    for (const sort of ['severity', '-severity', 'createdAt', '-createdAt']) {
+      const seen = [];
+      for (let page = 1; page <= 4; page++) {
+        const res = await api()
+          .get(`/api/incidents?sort=${sort}&limit=2&page=${page}`)
+          .set('Cookie', viewer.cookie)
+          .expect(200);
+        seen.push(...res.body.items.map((i) => i.id));
+      }
+      expect(seen).toHaveLength(7);
+      expect(new Set(seen).size).toBe(7); // no repeats, nothing skipped
+    }
+  });
+
+  it('orders ties by _id, in the direction of the primary sort', async () => {
+    const ids = [];
+    for (let i = 0; i < 4; i++) ids.push((await createIncident({ severity: 'SEV2' })).body.incident.id);
+
+    const asc = await api().get('/api/incidents?sort=severity').set('Cookie', viewer.cookie).expect(200);
+    expect(asc.body.items.map((i) => i.id)).toEqual(ids);
+    const desc = await api().get('/api/incidents?sort=-severity').set('Cookie', viewer.cookie).expect(200);
+    expect(desc.body.items.map((i) => i.id)).toEqual([...ids].reverse());
   });
 
   it('rejects invalid query params with 400', async () => {

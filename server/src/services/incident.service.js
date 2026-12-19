@@ -30,6 +30,14 @@ async function assertRefsExist({ service, assignee }) {
   }
 }
 
+// Many incidents share a severity (or even a createdAt), and Mongo gives no
+// order among equal keys, so skip/limit pages could repeat or miss items.
+// Appending _id (same direction as the primary key) makes the order total.
+function withIdTiebreaker(sort) {
+  const dir = String(sort).startsWith('-') ? '-' : '';
+  return `${sort} ${dir}_id`;
+}
+
 export async function listIncidents({ status, severity, service, page, limit, sort }) {
   // Only add a filter when it was given: { status: undefined } would match nothing.
   const filter = {};
@@ -40,7 +48,7 @@ export async function listIncidents({ status, severity, service, page, limit, so
   // Two queries at once: the page of results, and the total for "page X of Y".
   const [items, total] = await Promise.all([
     Incident.find(filter)
-      .sort(sort)
+      .sort(withIdTiebreaker(sort))
       .skip((page - 1) * limit)
       .limit(limit)
       .select('-timeline') // the list doesn't need the full history
@@ -83,9 +91,25 @@ export async function updateIncident(id, changes, user) {
     )
     .join(', ');
 
-  incident.set(changes);
-  incident.timeline.push({ type: 'update', message: summary, author: user._id });
-  await incident.save();
+  // Conditional write: only applies if no other EDIT landed since we read it
+  // (__v unchanged; every edit bumps it). Otherwise our diff and timeline text
+  // would describe stale values and we could overwrite someone else's edit.
+  // Status changes and notes don't bump __v: they touch other fields and their
+  // $push is atomic, so they can't be lost by (or clobber) an edit.
+  const updated = await Incident.findOneAndUpdate(
+    { _id: id, __v: incident.__v },
+    {
+      $set: changes,
+      $push: { timeline: { type: 'update', message: summary, author: user._id, at: new Date() } },
+      $inc: { __v: 1 },
+    },
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (!updated) {
+    // No match: either it was edited concurrently, or deleted meanwhile.
+    if (!(await Incident.exists({ _id: id }))) throw ApiError.notFound('Incident not found');
+    throw ApiError.conflict('Incident was changed by someone else, refresh and try again');
+  }
   return getIncident(id);
 }
 
